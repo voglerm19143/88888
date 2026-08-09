@@ -31,6 +31,12 @@ module Selenium
           get_log: [:post, 'session/:session_id/se/log']
         }.freeze
 
+        # TODO: remove subclass override once chrome supports base64; currently only supports an unpacked local path
+        def install_web_extension(path)
+          result = web_extension.install(extension_data: web_extension.extension_path(path: path))
+          WebExtension.new(result.extension)
+        end
+
         def launch_app(id)
           execute :launch_app, {}, {id: id}
         end

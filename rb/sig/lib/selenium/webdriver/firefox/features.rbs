@@ -32,11 +32,19 @@ module Selenium
 
         def uninstall_addon: (untyped id) -> untyped
 
+        def install_web_extension: (String path, ?allow_private_browsing: bool?, ?permanent: bool?) -> Selenium::WebDriver::WebExtension
+
+        def uninstall_web_extension: (String extension_id) -> void
+
         def full_screenshot: () -> untyped
 
         def context=: (untyped context) -> untyped
 
         def context: () -> untyped
+
+        private
+
+        def classic_install_web_extension: (String data, bool? permanent, bool? allow_private_browsing) -> Selenium::WebDriver::WebExtension
       end
     end
   end

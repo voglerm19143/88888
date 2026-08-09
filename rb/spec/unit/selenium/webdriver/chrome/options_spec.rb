@@ -283,6 +283,24 @@ module Selenium
             expect(options.as_json).to eq('browserName' => 'chrome', 'goog:chromeOptions' => {})
           end
 
+          it 'adds the web extension debugging arguments when BiDi is enabled' do
+            bidi_options = described_class.new(web_socket_url: true)
+
+            args = bidi_options.as_json['goog:chromeOptions']['args']
+            expect(args).to include('--enable-unsafe-extension-debugging', '--remote-debugging-pipe')
+          end
+
+          it 'does not add the web extension debugging arguments without BiDi' do
+            expect(options.as_json['goog:chromeOptions']).not_to have_key('args')
+          end
+
+          it 'does not duplicate web extension debugging arguments already present' do
+            bidi_options = described_class.new(web_socket_url: true, args: ['--remote-debugging-pipe'])
+
+            args = bidi_options.as_json['goog:chromeOptions']['args']
+            expect(args.count('--remote-debugging-pipe')).to eq(1)
+          end
+
           it 'errors when unrecognized capability is passed' do
             options.add_option(:foo, 'bar')
 

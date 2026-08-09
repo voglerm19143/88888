@@ -249,5 +249,13 @@ module Selenium
         end
       end
     end
+
+    describe DevTools, skip_unless: {browser_family: :chromium} do
+      context 'when BiDi is enabled', skip_unless: {bidi: true, reason: 'CDP shares a transport with BiDi'} do
+        it 'disables the CDP API' do
+          expect { driver.devtools }.to raise_error(Error::WebDriverError, /BiDi/)
+        end
+      end
+    end
   end
 end

@@ -53,6 +53,21 @@ module Selenium
           execute :uninstall_addon, {}, {id: id}
         end
 
+        def install_web_extension(path, allow_private_browsing: nil, permanent: nil)
+          data = encode_extension(path)
+          return classic_install_web_extension(data, permanent, allow_private_browsing) unless bidi?
+
+          moz = web_extension.moz
+          options = {allow_private_browsing:, permanent:}.compact
+          result = moz.install(extension_data: moz.extension_base64_encoded(value: data), **options)
+          WebDriver::WebExtension.new(result.extension)
+        end
+
+        def uninstall_web_extension(extension_id)
+          bidi? ? web_extension.uninstall(extension: extension_id) : uninstall_addon(extension_id)
+          nil
+        end
+
         def full_screenshot
           execute :full_page_screenshot
         end
@@ -63,6 +78,20 @@ module Selenium
 
         def context
           execute :get_context
+        end
+
+        private
+
+        def classic_install_web_extension(data, permanent, allow_private_browsing)
+          if allow_private_browsing == false
+            raise Error::WebDriverError,
+                  'allow_private_browsing: false requires a BiDi session; the classic install always grants ' \
+                  'private-browsing access'
+          end
+
+          temporary = !permanent unless permanent.nil?
+          options = {temporary: temporary, allowPrivateBrowsing: allow_private_browsing}.compact
+          WebDriver::WebExtension.new(execute(:install_addon, {}, {addon: data, **options}))
         end
       end # Bridge
     end # Firefox

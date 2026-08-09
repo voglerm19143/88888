@@ -26,6 +26,8 @@ module Selenium
 
         def commands: (Symbol command) -> Array[Symbol | String]
 
+        def install_web_extension: (String path) -> Selenium::WebDriver::WebExtension
+
         def launch_app: (String id) -> String
 
         def cast_sinks: () -> Array[String]

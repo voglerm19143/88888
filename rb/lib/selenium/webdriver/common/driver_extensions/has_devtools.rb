@@ -25,9 +25,15 @@ module Selenium
         # Retrieves connection to DevTools.
         #
         # @return [DevTools]
+        # @raise [Error::WebDriverError] when BiDi is enabled, as CDP shares a transport with it
         #
 
         def devtools(target_type: 'page')
+          if @bridge.bidi?
+            raise Error::WebDriverError,
+                  'CDP (DevTools) is disabled when BiDi is enabled; use the WebDriver BiDi APIs instead'
+          end
+
           @devtools ||= {}
           @devtools[target_type] ||= begin
             require 'selenium/devtools'

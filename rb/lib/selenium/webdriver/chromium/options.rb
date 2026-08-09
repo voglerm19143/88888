@@ -236,6 +236,10 @@ module Selenium
             options['args'] << "--user-data-dir=#{@profile.directory}"
           end
 
+          if bidi?
+            options['args'] = options['args'].to_a | %w[--enable-unsafe-extension-debugging --remote-debugging-pipe]
+          end
+
           return if (@encoded_extensions + @extensions).empty?
 
           options['extensions'] = @encoded_extensions + @extensions.map { |ext| encode_extension(ext) }
