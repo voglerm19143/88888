@@ -33,6 +33,9 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.logging.Level;
+import java.util.logging.Logger;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -42,6 +45,7 @@ import org.openqa.selenium.ImmutableCapabilities;
 import org.openqa.selenium.Proxy;
 import org.openqa.selenium.Proxy.ProxyType;
 import org.openqa.selenium.chrome.ElectronOptions;
+import org.openqa.selenium.internal.Debug;
 import org.openqa.selenium.manager.SeleniumManager;
 import org.openqa.selenium.manager.SeleniumManagerOutput.Result;
 import uk.org.webcompere.systemstubs.environment.EnvironmentVariables;
@@ -63,6 +67,85 @@ class DriverFinderTest {
     driverFile = createExecutableFile("testDriver");
     browserFile = createExecutableFile("testBrowser");
     when(service.getDriverName()).thenReturn("driverName");
+  }
+
+  /**
+   * The shared {@code org.openqa.selenium} logger that {@code Debug.configureLogger()} manages --
+   * deliberately not this test class's own logger, because the assertion is about the shared
+   * category's state.
+   */
+  private static Logger seleniumLogger() {
+    return Logger.getLogger("org.openqa.selenium");
+  }
+
+  private String oldDebugProperty;
+  private Level oldLoggerLevel;
+
+  @BeforeEach
+  void storeDebugState() {
+    oldDebugProperty = System.getProperty("selenium.debug");
+    oldLoggerLevel = seleniumLogger().getLevel();
+    System.clearProperty("selenium.debug");
+  }
+
+  @AfterEach
+  void restoreDebugState() {
+    if (oldDebugProperty != null) {
+      System.setProperty("selenium.debug", oldDebugProperty);
+    } else {
+      System.clearProperty("selenium.debug");
+    }
+    Debug.configureLogger();
+    seleniumLogger().setLevel(oldLoggerLevel);
+  }
+
+  @Test
+  void secondDiscoveryPicksUpADebugPropertyChangedAfterTheFirst() throws IOException {
+    // A small in-memory DriverService (no mocking framework): this test makes no verify()/
+    // interaction assertions on the service, only on the shared org.openqa.selenium logger's
+    // level, so it doesn't need Mockito's machinery -- matching the pattern already applied
+    // elsewhere on this PR (e.g. RemoteWebDriverInitializationTest, commit 31ea2ca102).
+    DriverService inMemoryService = new InMemoryDriverService(driverFile);
+    Capabilities capabilities = new ImmutableCapabilities("browserName", "chrome");
+
+    // First discovery while debugging is off -- nothing for configureLogger to react to.
+    new DriverFinder(inMemoryService, capabilities).getDriverPath();
+
+    System.setProperty("selenium.debug", "true");
+
+    // Second discovery after the property changed. No RemoteWebDriver constructor is involved
+    // (this is also the only coverage InternetExplorerDriver's discovery path gets), so only
+    // getBinaryPaths' own Debug.configureLogger() call can pick this up.
+    new DriverFinder(inMemoryService, capabilities).getDriverPath();
+
+    assertThat(seleniumLogger().getLevel()).isEqualTo(Level.FINE);
+  }
+
+  /**
+   * Minimal real {@link DriverService}: {@link #getExecutable()} answers straight from the
+   * constructor-set path (inherited, not overridden), {@link #getDriverName()} returns a fixed
+   * name, and the two abstract accessors throw since {@code getBinaryPaths()} never reaches them
+   * once {@link #getExecutable()} already resolves a path.
+   */
+  private static class InMemoryDriverService extends DriverService {
+    InMemoryDriverService(Path driverFile) throws IOException {
+      super(driverFile.toFile(), 0, DEFAULT_TIMEOUT, null, null);
+    }
+
+    @Override
+    protected String getDriverName() {
+      return "driverName";
+    }
+
+    @Override
+    public String getDriverProperty() {
+      throw new UnsupportedOperationException("getDriverProperty");
+    }
+
+    @Override
+    protected String getDriverEnvironmentVariable() {
+      throw new UnsupportedOperationException("getDriverEnvironmentVariable");
+    }
   }
 
   @Test

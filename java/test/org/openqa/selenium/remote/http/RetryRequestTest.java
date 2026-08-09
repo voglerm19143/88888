@@ -41,6 +41,10 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.logging.Handler;
+import java.util.logging.Level;
+import java.util.logging.LogRecord;
+import java.util.logging.Logger;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.openqa.selenium.TimeoutException;
@@ -337,6 +341,66 @@ class RetryRequestTest {
         .isInstanceOf(UncheckedIOException.class)
         .isSameAs(lastThrown.get());
     assertThat(count).hasValue(4);
+  }
+
+  @Test
+  void retryLogsAtWarningRegardlessOfDebugToggle() {
+    // RetryRequest no longer varies its own report level with the debug switch (that was the
+    // deprecated getDebugLogLevel() dance, migrated away as part of #17835) -- it always logs at
+    // WARNING, since a connection-failure/server-error retry is an operationally significant,
+    // actionable event (bounded to a handful of attempts by RETRIES_ON_CONNECTION_FAILURE /
+    // RETRIES_ON_SERVER_ERROR), not routine diagnostics that should require debug mode to see. Lock
+    // in that invariant on both sides of the switch instead of the pre-migration toggle behavior.
+    HttpHandler handler =
+        new RetryRequest().andFinally(request -> new HttpResponse().setStatus(HTTP_UNAVAILABLE));
+
+    Logger log = Logger.getLogger(RetryRequest.class.getName());
+    List<LogRecord> records = new ArrayList<>();
+    Handler capture =
+        new Handler() {
+          @Override
+          public void publish(LogRecord record) {
+            records.add(record);
+          }
+
+          @Override
+          public void flush() {}
+
+          @Override
+          public void close() {}
+        };
+    capture.setLevel(Level.ALL);
+    Level oldLevel = log.getLevel();
+    String oldDebugProperty = System.getProperty("selenium.debug");
+    String oldVerboseProperty = System.getProperty("selenium.webdriver.verbose");
+    log.setLevel(Level.ALL);
+    log.addHandler(capture);
+    try {
+      System.setProperty("selenium.debug", "true");
+      handler.execute(new HttpRequest(GET, "/"));
+      assertThat(records).isNotEmpty();
+      assertThat(records).allSatisfy(r -> assertThat(r.getLevel()).isEqualTo(Level.WARNING));
+
+      records.clear();
+      System.clearProperty("selenium.debug");
+      System.clearProperty("selenium.webdriver.verbose");
+      handler.execute(new HttpRequest(GET, "/"));
+      assertThat(records).isNotEmpty();
+      assertThat(records).allSatisfy(r -> assertThat(r.getLevel()).isEqualTo(Level.WARNING));
+    } finally {
+      if (oldDebugProperty != null) {
+        System.setProperty("selenium.debug", oldDebugProperty);
+      } else {
+        System.clearProperty("selenium.debug");
+      }
+      if (oldVerboseProperty != null) {
+        System.setProperty("selenium.webdriver.verbose", oldVerboseProperty);
+      } else {
+        System.clearProperty("selenium.webdriver.verbose");
+      }
+      log.removeHandler(capture);
+      log.setLevel(oldLevel);
+    }
   }
 
   @Test

@@ -18,7 +18,6 @@
 package org.openqa.selenium.bidi;
 
 import static java.util.concurrent.TimeUnit.MILLISECONDS;
-import static org.openqa.selenium.internal.Debug.getDebugLogLevel;
 import static org.openqa.selenium.json.Json.MAP_TYPE;
 import static org.openqa.selenium.remote.http.HttpMethod.GET;
 
@@ -47,6 +46,7 @@ import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.openqa.selenium.Beta;
 import org.openqa.selenium.WebDriverException;
+import org.openqa.selenium.internal.Debug;
 import org.openqa.selenium.internal.Either;
 import org.openqa.selenium.internal.Require;
 import org.openqa.selenium.json.Json;
@@ -78,6 +78,11 @@ public class Connection implements Closeable {
   private final AtomicBoolean underlyingSocketClosed = new AtomicBoolean(false);
 
   public Connection(HttpClient client, String url) {
+    // Reflect the current debug switches before this connection starts logging its wire
+    // diagnostics at FINE -- callers that construct a Connection directly (never going through
+    // RemoteWebDriver or DriverFinder) would otherwise never trigger the raise. Idempotent and
+    // cheap, same pattern as DriverFinder.getBinaryPaths().
+    Debug.configureLogger();
     Require.nonNull("HTTP client", client);
     Require.nonNull("URL to connect to", url);
 
@@ -147,7 +152,7 @@ public class Connection implements Closeable {
     try (JsonOutput out = JSON.newOutput(json).writeClassName(false)) {
       out.write(serialized);
     }
-    LOG.log(getDebugLogLevel(), "-> {0}", json);
+    LOG.log(Level.FINE, "-> {0}", json);
     socket.sendText(json);
 
     if (!command.getSendsResponse()) {
@@ -302,7 +307,7 @@ public class Connection implements Closeable {
     // TODO: decode once, and once only
 
     String asString = String.valueOf(data);
-    LOG.log(getDebugLogLevel(), "<- {0}", asString);
+    LOG.log(Level.FINE, "<- {0}", asString);
 
     Map<String, Object> raw = JSON.toType(asString, MAP_TYPE);
     if (raw.get("id") instanceof Number
@@ -346,7 +351,7 @@ public class Connection implements Closeable {
 
   private void handleEventResponse(Map<String, Object> rawDataMap) {
     LOG.log(
-        getDebugLogLevel(),
+        Level.FINE,
         () ->
             String.format(
                 "Method %s called with %s callbacks available",
@@ -365,7 +370,7 @@ public class Connection implements Closeable {
           .filter(
               event -> {
                 LOG.log(
-                    getDebugLogLevel(),
+                    Level.FINE,
                     "Matching {0} with {1}",
                     new Object[] {rawDataMap.get("method"), event.getKey().getMethod()});
                 return rawDataMap.get("method").equals(event.getKey().getMethod());
@@ -387,7 +392,7 @@ public class Connection implements Closeable {
                   @SuppressWarnings("unchecked")
                   Consumer<Object> obj = (Consumer<Object>) action;
                   LOG.log(
-                      getDebugLogLevel(),
+                      Level.FINE,
                       "Calling callback for {0} using {1} being passed {2}",
                       new Object[] {event.getKey(), obj, finalValue});
                   obj.accept(finalValue);
